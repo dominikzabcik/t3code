@@ -23489,5 +23489,18 @@
   "08af79b31299d04c": [
     { "i": 1, "v": "v" },
     { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
-  ]
+  ],
+  "95160674726394cc": "Din webbläsare",
+  "858c1ce9c11c3d3b": "Webbläsartillägg",
+  "fc12a25b77674b1b": [
+    "Låt agenter använda flikar i Chrome, Dia, Arc eller Brave på ",
+    ["environment"],
+    ", där du redan är inloggad. Webbläsaren frågar dig innan en agent styr en webbplats."
+  ],
+  "92f3114f37d84f8e": "Låt agenter använda flikar i din egen Chrome, Dia, Arc eller Brave, där du redan är inloggad. Webbläsaren frågar dig innan en agent styr en webbplats.",
+  "31672ec936854ee3": "Koppla från",
+  "db4804c2122ac711": "Para ihop igen",
+  "721df5b2c4b9e6e8": "Anslut webbläsare",
+  "1fef84495e216688": "Klistra in den här koden i tillägget T3 Code Browser och klicka på Anslut. Den fungerar en gång, i fem minuter.",
+  "0883dec1566b753d": "chrome dia arc brave tillägg para ihop anslut inloggad flikar koppla från"
 }

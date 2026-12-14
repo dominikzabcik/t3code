@@ -1319,6 +1319,14 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("allow disable enable open drive preview tools sessions project override")],
   },
   {
+    id: "your-browser",
+    title: msg("Your browser"),
+    to: "/settings/browser",
+    searchTerms: [
+      msg("chrome dia arc brave extension pair connect signed in logged in tabs unpair"),
+    ],
+  },
+  {
     id: "device-sources",
     title: msg("Device sources"),
     to: "/settings/devices",

@@ -23723,5 +23723,18 @@
   "08af79b31299d04c": [
     { "i": 1, "v": "v" },
     { "t": "span", "i": 2, "c": [" über ", { "i": 3, "v": "v" }] }
-  ]
+  ],
+  "95160674726394cc": "Dein Browser",
+  "858c1ce9c11c3d3b": "Browser-Erweiterung",
+  "fc12a25b77674b1b": [
+    "Lass Agenten Tabs in Chrome, Dia, Arc oder Brave auf ",
+    ["environment"],
+    " nutzen, wo du bereits angemeldet bist. Der Browser fragt dich, bevor ein Agent eine Website steuert."
+  ],
+  "92f3114f37d84f8e": "Lass Agenten Tabs in deinem eigenen Chrome, Dia, Arc oder Brave nutzen, wo du bereits angemeldet bist. Der Browser fragt dich, bevor ein Agent eine Website steuert.",
+  "31672ec936854ee3": "Kopplung aufheben",
+  "db4804c2122ac711": "Erneut koppeln",
+  "721df5b2c4b9e6e8": "Browser verbinden",
+  "1fef84495e216688": "Füge diesen Code in der Erweiterung T3 Code Browser ein und klicke auf Verbinden. Er gilt einmal, fünf Minuten lang.",
+  "0883dec1566b753d": "chrome dia arc brave erweiterung koppeln verbinden angemeldet tabs entkoppeln"
 }

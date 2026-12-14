@@ -405,6 +405,10 @@
       "types": "./src/relayTracing.ts",
       "import": "./src/relayTracing.ts"
     },
+    "./cdpRelay": {
+      "types": "./src/cdpRelay.ts",
+      "import": "./src/cdpRelay.ts"
+    },
     "./preview": {
       "types": "./src/preview.ts",
       "import": "./src/preview.ts"

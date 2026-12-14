@@ -37,6 +37,7 @@ import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as Broker from "../mcp/PreviewAutomationBroker.ts";
 import * as DesktopChannel from "./DesktopBrowserChannel.ts";
+import * as ExternalBrowser from "./ExternalBrowser.ts";
 import * as Manager from "./Manager.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
@@ -399,6 +400,8 @@ const shownDesktopTabs = new (class extends Set<string> {
   }
 })();
 const releasedDesktopTabs: Array<string> = [];
+let externalBrowserConnected: { name: string; version: string } | null = null;
+const externalOpens: Array<{ url: string; released: boolean }> = [];
 const desktopConnections: Array<{
   endpoint: string;
   context: ReturnType<typeof makeContext>;
@@ -481,6 +484,22 @@ const dependencies = Layer.mergeAll(
     turn: () => Effect.void,
   }),
   PreviewAgentActivity.layer,
+  Layer.succeed(ExternalBrowser.ExternalBrowser, {
+    connectedBrowser: () => externalBrowserConnected,
+    state: Stream.empty,
+    createPairingCode: Effect.die("pairing is covered by ExternalBrowser.test.ts"),
+    unpair: Effect.void,
+    open: (url) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const opened = { url, released: false };
+          externalOpens.push(opened);
+          return { endpoint: `ws://external/${externalOpens.length}`, opened };
+        }),
+        ({ opened }) => Effect.sync(() => void (opened.released = true)),
+      ).pipe(Effect.map(({ endpoint }) => endpoint)),
+    serve: () => Effect.void,
+  }),
   fakeContextsLayer,
 ).pipe(
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-server-browser-" })),
@@ -554,6 +573,8 @@ beforeEach(() => {
   desktopDetachReady = Promise.withResolvers<void>();
   desktopReleased = Promise.withResolvers<void>();
   releasedDesktopTabs.length = 0;
+  externalBrowserConnected = null;
+  externalOpens.length = 0;
   desktopConnections.length = 0;
 });
 
@@ -737,6 +758,63 @@ it.effect("a tab the desktop does not draw is marked headless, so the desktop st
 
       expect(headlessOf(tabId)).toBe(true);
       expect(headlessOf(desktopTab.tabId)).toBeUndefined();
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+it.effect("the user's browser is a profile only while its extension is connected", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { broker, tabId } = yield* ready;
+      const manager = yield* Manager.PreviewManager;
+      const openExternal = broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "open",
+        input: {
+          url: "https://example.com/",
+          reuseExistingTab: false,
+          show: false,
+          profileId: "your-browser",
+        },
+      });
+      const profilesOf = (status: PreviewAutomationStatus) =>
+        status.profiles?.map((profile) => profile.id);
+
+      const before = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        tabId,
+        operation: "status",
+        input: {},
+      });
+      expect(profilesOf(before)).toEqual(["default", "incognito"]);
+      expect((yield* openExternal.pipe(Effect.flip)).message).toContain(
+        "The user's browser is not connected.",
+      );
+
+      externalBrowserConnected = { name: "Dia", version: "1.61" };
+      desktopRendersNext = true;
+      const opened = yield* openExternal;
+      expect(opened.profiles?.at(-1)).toEqual({
+        id: "your-browser",
+        name: "Your browser",
+        external: true,
+      });
+      expect(externalOpens).toEqual([{ url: "https://example.com/", released: false }]);
+      // The desktop app never takes the tab; it streams it like other server tabs.
+      expect(desktopConnections.map((connection) => connection.endpoint)).toEqual([
+        "ws://external/1",
+      ]);
+      const { sessions } = yield* manager.list({ threadId: scope.thread.threadId });
+      expect(sessions.find((session) => session.tabId === opened.tabId)?.headless).toBe(true);
+      expect(opened.profileWarning).toBeUndefined();
+
+      yield* broker.invoke({
+        scope,
+        tabId: PreviewTabId.make(opened.tabId!),
+        operation: "close",
+        input: {},
+      });
+      expect(externalOpens).toEqual([{ url: "https://example.com/", released: true }]);
     }),
   ).pipe(Effect.provide(layer)),
 );

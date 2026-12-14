@@ -23760,5 +23760,18 @@
   "08af79b31299d04c": [
     { "i": 1, "v": "v" },
     { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
-  ]
+  ],
+  "95160674726394cc": "Votre navigateur",
+  "858c1ce9c11c3d3b": "Extension de navigateur",
+  "fc12a25b77674b1b": [
+    "Laissez les agents utiliser des onglets de Chrome, Dia, Arc ou Brave sur ",
+    ["environment"],
+    ", où vous êtes déjà connecté. Le navigateur vous demande avant qu’un agent contrôle chaque site."
+  ],
+  "92f3114f37d84f8e": "Laissez les agents utiliser des onglets de votre propre Chrome, Dia, Arc ou Brave, où vous êtes déjà connecté. Le navigateur vous demande avant qu’un agent contrôle chaque site.",
+  "31672ec936854ee3": "Dissocier",
+  "db4804c2122ac711": "Associer à nouveau",
+  "721df5b2c4b9e6e8": "Connecter le navigateur",
+  "1fef84495e216688": "Dans l’extension T3 Code Browser, collez ce code et cliquez sur Connecter. Il ne sert qu’une fois, pendant cinq minutes.",
+  "0883dec1566b753d": "chrome dia arc brave extension associer connecter connecté onglets dissocier"
 }

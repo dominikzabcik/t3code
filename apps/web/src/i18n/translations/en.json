@@ -23348,5 +23348,18 @@
   "08af79b31299d04c": [
     { "i": 1, "v": "v" },
     { "t": "span", "i": 2, "c": [" ", "via", " ", { "i": 3, "v": "v" }] }
-  ]
+  ],
+  "95160674726394cc": "Your browser",
+  "858c1ce9c11c3d3b": "Browser extension",
+  "fc12a25b77674b1b": [
+    "Let agents use tabs in Chrome, Dia, Arc or Brave on ",
+    ["environment"],
+    ", where you are already signed in. The browser asks you before an agent controls each site."
+  ],
+  "92f3114f37d84f8e": "Let agents use tabs in your own Chrome, Dia, Arc or Brave, where you are already signed in. The browser asks you before an agent controls each site.",
+  "31672ec936854ee3": "Unpair",
+  "db4804c2122ac711": "Pair again",
+  "721df5b2c4b9e6e8": "Connect browser",
+  "1fef84495e216688": "In the T3 Code Browser extension, paste this code and click Connect. It works once, for five minutes.",
+  "0883dec1566b753d": "chrome dia arc brave extension pair connect signed in logged in tabs unpair"
 }

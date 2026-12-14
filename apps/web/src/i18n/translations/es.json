@@ -23652,5 +23652,18 @@
   "08af79b31299d04c": [
     { "i": 1, "v": "v" },
     { "t": "span", "i": 2, "c": [" a través de ", { "i": 3, "v": "v" }] }
-  ]
+  ],
+  "95160674726394cc": "Tu navegador",
+  "858c1ce9c11c3d3b": "Extensión del navegador",
+  "fc12a25b77674b1b": [
+    "Deja que los agentes usen pestañas de Chrome, Dia, Arc o Brave en ",
+    ["environment"],
+    ", donde ya has iniciado sesión. El navegador te pregunta antes de que un agente controle cada sitio."
+  ],
+  "92f3114f37d84f8e": "Deja que los agentes usen pestañas de tu propio Chrome, Dia, Arc o Brave, donde ya has iniciado sesión. El navegador te pregunta antes de que un agente controle cada sitio.",
+  "31672ec936854ee3": "Desvincular",
+  "db4804c2122ac711": "Vincular de nuevo",
+  "721df5b2c4b9e6e8": "Conectar navegador",
+  "1fef84495e216688": "En la extensión T3 Code Browser, pega este código y haz clic en Conectar. Sirve una vez, durante cinco minutos.",
+  "0883dec1566b753d": "chrome dia arc brave extensión vincular conectar sesión iniciada pestañas desvincular"
 }

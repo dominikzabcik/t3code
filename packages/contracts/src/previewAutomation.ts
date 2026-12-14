@@ -68,6 +68,8 @@ export const PreviewAutomationProfile = Schema.Struct({
   id: BrowserProfileId,
   name: Schema.String,
   incognito: Schema.optional(Schema.Boolean),
+  /** The user's own signed-in browser, reached through the T3 Code extension. */
+  external: Schema.optional(Schema.Boolean),
 });
 export type PreviewAutomationProfile = typeof PreviewAutomationProfile.Type;
 

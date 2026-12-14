@@ -1,4 +1,5 @@
-// Electron allows one debugger per webContents; share the manager's attachment.
+// A page's host allows one debugger per tab (Electron's webContents, an extension's
+// chrome.debugger), so this relay presents that one attachment as a whole browser to Playwright.
 
 export interface CdpRelayTarget {
   readonly send: (
@@ -22,6 +23,8 @@ export interface CdpRelayTarget {
   readonly userAgent: () => string;
   /** The desktop and its server share a disk; download paths need no translation. */
   readonly setDownloadDirectory: (directory: string | null) => void;
+  /** Reported by `Browser.getVersion`. Defaults to Electron. */
+  readonly product?: string;
 }
 
 export interface CdpRelayConnection {
@@ -208,7 +211,7 @@ export function createCdpRelayConnection(
       case "Browser.getVersion":
         return {
           protocolVersion: "1.3",
-          product: "Electron",
+          product: target.product ?? "Electron",
           revision: "",
           userAgent: target.userAgent(),
           jsVersion: "",
@@ -262,7 +265,7 @@ export function createCdpRelayConnection(
         };
       }
       default:
-        throw new Error(`Not supported for a desktop preview tab: ${command.method}`);
+        throw new Error(`Not supported for a relayed preview tab: ${command.method}`);
     }
   };
 

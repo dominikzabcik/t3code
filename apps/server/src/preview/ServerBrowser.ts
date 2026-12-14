@@ -7,6 +7,7 @@ import {
   BUILT_IN_BROWSER_PROFILES,
   DEFAULT_BROWSER_PROFILE_ID,
   DEFAULT_BROWSER_RECORDING_FRAME_RATE,
+  EXTERNAL_BROWSER_PROFILE_ID,
   FILL_PREVIEW_VIEWPORT,
   findBrowserProfile,
   INCOGNITO_BROWSER_PROFILE_ID,
@@ -90,6 +91,7 @@ import { resolveRootCliCommand } from "../cli/invocation.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PreviewAutomationBroker from "../mcp/PreviewAutomationBroker.ts";
 import * as DesktopBrowserChannel from "./DesktopBrowserChannel.ts";
+import * as ExternalBrowser from "./ExternalBrowser.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
 import * as PreviewManager from "./Manager.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
@@ -537,7 +539,8 @@ interface ServerTab {
 
   readonly isolatedContext: boolean;
 
-  readonly desktop: { readonly close: () => Promise<void> } | null;
+  /** A page shown outside this server: the desktop app's webview, or a tab in the user's own browser. */
+  readonly desktop: { readonly close: () => Promise<void>; readonly external: boolean } | null;
   /** A desktop app was connected but did not take the tab, so it runs without the user's profile. */
   readonly desktopMissed: boolean;
   readonly profileId: string | undefined;
@@ -786,6 +789,7 @@ const make = Effect.gen(function* () {
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const previewBrowser = yield* PreviewBrowser.PreviewBrowser;
   const desktopChannel = yield* DesktopBrowserChannel.DesktopBrowserChannel;
+  const externalBrowser = yield* ExternalBrowser.ExternalBrowser;
   const agentTurns = yield* (yield* PreviewAgentActivity.PreviewAgentActivity).changes;
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
   const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
@@ -1217,6 +1221,7 @@ const make = Effect.gen(function* () {
     tab: ServerTab,
     size: { readonly width: number; readonly height: number } | null,
   ) => {
+    if (tab.desktop?.external) return;
     runFork(
       desktopChannel.viewerSize(
         { threadId: tab.threadId, tabId: tab.tabId },
@@ -1393,6 +1398,36 @@ const make = Effect.gen(function* () {
     }
   };
 
+  const connectExternal = async (snapshot: PreviewSessionSnapshot) => {
+    const scope = await runPromise(Scope.make());
+    try {
+      const url = snapshot.navStatus._tag === "Idle" ? "about:blank" : snapshot.navStatus.url;
+      const endpoint = await runPromise(
+        externalBrowser.open(url).pipe(
+          Scope.provide(scope),
+          Effect.mapError(
+            (error) =>
+              new ServerBrowserPage.ServerBrowserOperationError({
+                tag: "PreviewAutomationExecutionError",
+                message: error.message,
+              }),
+          ),
+        ),
+      );
+      const connected = await contexts.connectDesktopPage(endpoint);
+      return {
+        page: connected.page,
+        close: async () => {
+          await connected.browser.close().catch(constVoid);
+          await runPromise(Scope.close(scope, Exit.void));
+        },
+      };
+    } catch (cause) {
+      await runPromise(Scope.close(scope, Exit.void));
+      throw cause;
+    }
+  };
+
   const createTab = async (
     snapshot: PreviewSessionSnapshot,
     crashedUrl?: string,
@@ -1414,10 +1449,15 @@ const make = Effect.gen(function* () {
   ): Promise<ServerTab> => {
     const adopted = adoptedPages.get(tabKey(snapshot.threadId, snapshot.tabId));
     adoptedPages.delete(tabKey(snapshot.threadId, snapshot.tabId));
+    const external = snapshot.profileId === EXTERNAL_BROWSER_PROFILE_ID;
     const desktop =
-      adopted === undefined && (await desktopRenders(snapshot))
-        ? await connectDesktop(snapshot)
-        : null;
+      adopted !== undefined
+        ? null
+        : external
+          ? await connectExternal(snapshot)
+          : (await desktopRenders(snapshot))
+            ? await connectDesktop(snapshot)
+            : null;
     if (desktop) opened.push(desktop.close);
     // Attaching over CDP emulates a light scheme; a tab on System follows the desktop's.
     if (desktop) await desktop.page.emulateMedia({ colorScheme: null });
@@ -1477,8 +1517,9 @@ const make = Effect.gen(function* () {
           .catch(constVoid);
       },
       isolatedContext,
-      desktop: desktop === null ? null : { close: desktop.close },
-      desktopMissed: adopted?.desktopMissed ?? (desktopChannel.available && desktop === null),
+      desktop: desktop === null ? null : { close: desktop.close, external },
+      desktopMissed:
+        adopted?.desktopMissed ?? (desktopChannel.available && !external && desktop === null),
       profileId: snapshot.profileId,
       openerTabId: adopted?.openerTabId,
       downloads: [],
@@ -2160,7 +2201,9 @@ const make = Effect.gen(function* () {
 
   // The desktop draws its tabs in its own webview, so they never get a streamed viewer.
   const isVisible = (tab: ServerTab) =>
-    tab.viewers.size > 0 || (tab.desktop !== null && desktopChannel.isShown(tab));
+    tab.viewers.size > 0 ||
+    tab.desktop?.external === true ||
+    (tab.desktop !== null && desktopChannel.isShown(tab));
 
   const reclaimingTabs = new Set<ServerTab>();
   const idleAgentTabs = () => {
@@ -2393,22 +2436,39 @@ const make = Effect.gen(function* () {
     ),
   );
 
+  // Dia and Arc report themselves as plain Chromium, so the brand would often be wrong.
+  const externalProfile = () =>
+    externalBrowser.connectedBrowser() && { id: EXTERNAL_BROWSER_PROFILE_ID, name: "Your browser" };
+
   const profileStatus = () => {
     const profiles = reportedProfiles?.profiles ?? BUILT_IN_BROWSER_PROFILES;
+    const external = externalProfile();
     return {
-      profiles: profiles.map((profile) => ({
-        id: profile.id,
-        name: profile.name,
-        ...(profile.kind === "incognito" ? { incognito: true } : {}),
-      })),
+      profiles: [
+        ...profiles.map((profile) => ({
+          id: profile.id,
+          name: profile.name,
+          ...(profile.kind === "incognito" ? { incognito: true } : {}),
+        })),
+        ...(external ? [{ ...external, external: true }] : []),
+      ],
       ...(reportedProfiles ? { defaultProfileId: reportedProfiles.defaultProfileId } : {}),
     };
   };
 
   const resolveOpenProfile = (requested: string | undefined): string | undefined => {
     if (requested === undefined) return reportedProfiles?.defaultProfileId;
-    const profiles = reportedProfiles?.profiles ?? BUILT_IN_BROWSER_PROFILES;
+    const external = externalProfile();
     const wanted = requested.toLowerCase();
+    if (requested === EXTERNAL_BROWSER_PROFILE_ID || external?.name.toLowerCase() === wanted) {
+      if (external) return EXTERNAL_BROWSER_PROFILE_ID;
+      throw new ServerBrowserPage.ServerBrowserOperationError({
+        tag: "PreviewAutomationExecutionError",
+        message:
+          "The user's browser is not connected. Ask them to pair it in T3 Code Settings > Browser and keep the T3 Code extension on.",
+      });
+    }
+    const profiles = reportedProfiles?.profiles ?? BUILT_IN_BROWSER_PROFILES;
     const match =
       findBrowserProfile(profiles, requested) ??
       profiles.find((profile) => profile.name.toLowerCase() === wanted);
@@ -2425,7 +2485,8 @@ const make = Effect.gen(function* () {
     if (tab.crash) return tab.crash;
     if (!tab.page.url().startsWith("chrome-error://")) return undefined;
     // A desktop failure from before CDP attached is superseded by any navigation we observe.
-    if (tab.loadError || !tab.desktop || tab.navigationGeneration > 0) return tab.loadError;
+    if (tab.loadError || !tab.desktop || tab.desktop.external || tab.navigationGeneration > 0)
+      return tab.loadError;
     const reported = desktopChannel.loadFailure({ threadId: tab.threadId, tabId: tab.tabId });
     return reported && { ...reported, url: ServerBrowserPage.withoutDataPayload(reported.url) };
   };
@@ -2918,7 +2979,7 @@ const make = Effect.gen(function* () {
         for (const viewer of tab.viewers) {
           if (!viewer.paused) viewer.push({ _tag: "pointer", phase: next, x, y, sequence });
         }
-        if (tab.desktop)
+        if (tab.desktop && !tab.desktop.external)
           runFork(
             desktopChannel.pointer(
               { threadId: tab.threadId, tabId: tab.tabId },
@@ -3290,6 +3351,11 @@ const make = Effect.gen(function* () {
         return statusWithTitle(tab, request.agentSessionId);
       }
       case "resize": {
+        if (tab.desktop?.external)
+          throw new ServerBrowserPage.ServerBrowserOperationError({
+            tag: "PreviewAutomationExecutionError",
+            message: "A tab in the user's browser keeps the size of their window.",
+          });
         const setting = resolvePreviewViewport(input as PreviewAutomationResizeInput);
         const from = fixedViewportSize(tab.setting);
         const to = fixedViewportSize(setting);
@@ -3498,8 +3564,10 @@ const make = Effect.gen(function* () {
             if (!viewportSettingsEqual(setting, applied)) await applySetting(tab, setting);
             await applyRendering(tab, event.snapshot);
             const request = event.request;
-            if (request?.clear === "cookies") await tab.cdp.send("Network.clearBrowserCookies");
-            if (request?.clear === "cache") await tab.cdp.send("Network.clearBrowserCache");
+            // The user's own browser keeps its cookies and cache; they belong to every site.
+            const clear = tab.desktop?.external ? undefined : request?.clear;
+            if (clear === "cookies") await tab.cdp.send("Network.clearBrowserCookies");
+            if (clear === "cache") await tab.cdp.send("Network.clearBrowserCache");
             if (request?.hardReload) {
               tab.pendingInitialRequestUrl = null;
               await leaveBusyPage(tab, tab.cdp);

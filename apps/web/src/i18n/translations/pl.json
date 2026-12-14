@@ -25353,5 +25353,18 @@
   "08af79b31299d04c": [
     { "i": 1, "v": "v" },
     { "t": "span", "i": 2, "c": [" przez ", { "i": 3, "v": "v" }] }
-  ]
+  ],
+  "95160674726394cc": "Twoja przeglądarka",
+  "858c1ce9c11c3d3b": "Rozszerzenie przeglądarki",
+  "fc12a25b77674b1b": [
+    "Pozwól agentom używać kart w Chrome, Dia, Arc lub Brave na ",
+    ["environment"],
+    ", gdzie jesteś już zalogowany. Przeglądarka zapyta cię, zanim agent przejmie kontrolę nad stroną."
+  ],
+  "92f3114f37d84f8e": "Pozwól agentom używać kart w twoim Chrome, Dia, Arc lub Brave, gdzie jesteś już zalogowany. Przeglądarka zapyta cię, zanim agent przejmie kontrolę nad stroną.",
+  "31672ec936854ee3": "Rozłącz parowanie",
+  "db4804c2122ac711": "Sparuj ponownie",
+  "721df5b2c4b9e6e8": "Połącz przeglądarkę",
+  "1fef84495e216688": "W rozszerzeniu T3 Code Browser wklej ten kod i kliknij Połącz. Działa raz, przez pięć minut.",
+  "0883dec1566b753d": "chrome dia arc brave rozszerzenie parowanie połącz zalogowany karty rozłącz"
 }

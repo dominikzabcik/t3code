@@ -16,7 +16,7 @@ import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import { createCdpRelayConnection, type CdpRelayConnection } from "./CdpRelay.ts";
+import { createCdpRelayConnection, type CdpRelayConnection } from "@t3tools/shared/cdpRelay";
 import {
   type FrameDetachWatch,
   type PointerRoute,

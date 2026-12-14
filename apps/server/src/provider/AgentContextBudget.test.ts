@@ -61,6 +61,7 @@ import * as PullRequestReviewGuides from "../persistence/PullRequestReviewGuides
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as DesktopBrowserChannel from "../preview/DesktopBrowserChannel.ts";
+import * as ExternalBrowser from "../preview/ExternalBrowser.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
@@ -211,6 +212,7 @@ const layerIdentityAndStores = Layer.mergeAll(
   PreviewBrowser.layer,
   PreviewAutomationBroker.layer,
   DesktopBrowserChannel.layer,
+  ExternalBrowser.layer,
   PreviewAgentActivity.layer,
   VcsProjectConfig.layer,
   TaskFolderStore.layer,

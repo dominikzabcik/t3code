@@ -363,6 +363,10 @@
       "types": "./src/state/presentation.ts",
       "default": "./src/state/presentation.ts"
     },
+    "./state/browserExtension": {
+      "types": "./src/state/browserExtension.ts",
+      "default": "./src/state/browserExtension.ts"
+    },
     "./state/device": {
       "types": "./src/state/device.ts",
       "default": "./src/state/device.ts"

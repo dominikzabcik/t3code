@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>T3 Code Browser</title>
+    <link rel="stylesheet" href="ui.css" />
+    <style>
+      body {
+        width: 340px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        padding: 16px;
+      }
+      #status::before {
+        content: "";
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        margin-right: 6px;
+        border-radius: 50%;
+        background: var(--muted);
+      }
+      #status[data-state="connected"]::before {
+        background: var(--ok);
+      }
+      #sites {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      #sites li {
+        justify-content: space-between;
+        padding: 4px 0;
+      }
+      #sites span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #sites button {
+        padding: 2px 8px;
+      }
+      .actions {
+        justify-content: flex-end;
+      }
+      #status,
+      .hint {
+        margin-top: 6px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <section>
+      <h1>T3 Code Browser</h1>
+      <p id="status" class="muted"></p>
+      <p id="tabs" class="muted" hidden></p>
+    </section>
+    <section id="pairing">
+      <form id="connect" class="row">
+        <input
+          id="code"
+          placeholder="Connection code"
+          aria-label="Connection code"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button type="submit" class="primary">Connect</button>
+      </form>
+      <p class="muted hint">Get a code in T3 Code under Settings &gt; Browser.</p>
+    </section>
+    <section id="error-section" hidden>
+      <p id="error" class="error"></p>
+    </section>
+    <section>
+      <h2>Always allowed</h2>
+      <ul id="sites"></ul>
+      <p id="no-sites" class="muted">No sites yet.</p>
+    </section>
+    <section class="row actions">
+      <button type="button" id="disconnect" class="danger">Disconnect</button>
+      <button type="button" id="stop-all">Stop all</button>
+    </section>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

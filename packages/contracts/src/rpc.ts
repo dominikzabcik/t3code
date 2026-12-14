@@ -441,6 +441,11 @@ import {
   ProviderConsumeResetCreditInput,
   ProviderConsumeResetCreditResult,
 } from "./providerUsageLimits.ts";
+import {
+  BrowserExtensionError,
+  BrowserExtensionPairingCode,
+  BrowserExtensionState,
+} from "./browserExtension.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
 import {
   StorageCleanupReport,
@@ -634,6 +639,8 @@ export const WS_METHODS = {
   deviceShutdown: "device.shutdown",
   deviceDetail: "device.detail",
   deviceAction: "device.action",
+  browserExtensionCreatePairingCode: "browserExtension.createPairingCode",
+  browserExtensionUnpair: "browserExtension.unpair",
 
   serverProbe: "server.probe",
   serverGetConfig: "server.getConfig",
@@ -802,6 +809,7 @@ export const WS_METHODS = {
   subscribeHtmlPreviewTheme: "subscribeHtmlPreviewTheme",
   subscribeDiscoveredLocalServers: "subscribeDiscoveredLocalServers",
   subscribeDeviceState: "subscribeDeviceState",
+  subscribeBrowserExtension: "subscribeBrowserExtension",
   subscribeServerConfig: "subscribeServerConfig",
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
@@ -2337,6 +2345,27 @@ const WsSubscribeDeviceStateRpc = Rpc.make(WS_METHODS.subscribeDeviceState, {
   stream: true,
 });
 
+const WsBrowserExtensionCreatePairingCodeRpc = Rpc.make(
+  WS_METHODS.browserExtensionCreatePairingCode,
+  {
+    payload: Schema.Struct({}),
+    success: BrowserExtensionPairingCode,
+    error: Schema.Union([BrowserExtensionError, EnvironmentAuthorizationError]),
+  },
+);
+
+const WsBrowserExtensionUnpairRpc = Rpc.make(WS_METHODS.browserExtensionUnpair, {
+  payload: Schema.Struct({}),
+  error: Schema.Union([BrowserExtensionError, EnvironmentAuthorizationError]),
+});
+
+const WsSubscribeBrowserExtensionRpc = Rpc.make(WS_METHODS.subscribeBrowserExtension, {
+  payload: Schema.Struct({}),
+  success: BrowserExtensionState,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 const WsOrchestrationV2DispatchCommandRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, {
   payload: OrchestrationV2RpcSchemas.dispatchCommand.input,
   success: OrchestrationV2RpcSchemas.dispatchCommand.output,
@@ -2998,6 +3027,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsDeviceDetailRpc,
   WsDeviceActionRpc,
   WsSubscribeDeviceStateRpc,
+  WsBrowserExtensionCreatePairingCodeRpc,
+  WsBrowserExtensionUnpairRpc,
+  WsSubscribeBrowserExtensionRpc,
   WsSubscribeServerConfigRpc,
   WsSubscribeServerLifecycleRpc,
   WsSubscribeAuthAccessRpc,

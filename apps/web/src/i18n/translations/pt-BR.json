@@ -23661,5 +23661,18 @@
   "08af79b31299d04c": [
     { "i": 1, "v": "v" },
     { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
-  ]
+  ],
+  "95160674726394cc": "Seu navegador",
+  "858c1ce9c11c3d3b": "Extensão do navegador",
+  "fc12a25b77674b1b": [
+    "Deixe os agentes usarem abas do Chrome, Dia, Arc ou Brave em ",
+    ["environment"],
+    ", onde você já está conectado. O navegador pergunta antes que um agente controle cada site."
+  ],
+  "92f3114f37d84f8e": "Deixe os agentes usarem abas do seu próprio Chrome, Dia, Arc ou Brave, onde você já está conectado. O navegador pergunta antes que um agente controle cada site.",
+  "31672ec936854ee3": "Desparear",
+  "db4804c2122ac711": "Parear novamente",
+  "721df5b2c4b9e6e8": "Conectar navegador",
+  "1fef84495e216688": "Na extensão T3 Code Browser, cole este código e clique em Conectar. Ele funciona uma vez, por cinco minutos.",
+  "0883dec1566b753d": "chrome dia arc brave extensão parear conectar login abas desparear"
 }
