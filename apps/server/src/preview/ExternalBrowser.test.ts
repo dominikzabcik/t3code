@@ -283,6 +283,7 @@ it.each([
   { case: "a web page", origin: "https://evil.example", accepted: false },
   { case: "another extension", origin: "chrome-extension://abc", accepted: false },
   { case: "a proxy", headers: { "x-forwarded-for": "1.2.3.4" }, accepted: false },
+  { case: "a Cloudflare tunnel", headers: { "cf-ray": "8a1b2c3d4e5f-PRG" }, accepted: false },
   { case: "Tailscale Serve", headers: { "tailscale-user-login": "a@b" }, accepted: false },
   { case: "a plain request", headers: { upgrade: undefined }, accepted: false },
 ])("accepts an extension socket only from $case", (row) => {

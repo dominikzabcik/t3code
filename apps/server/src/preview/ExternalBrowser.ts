@@ -495,7 +495,7 @@ const make = Effect.gen(function* () {
 export const layer = Layer.effect(ExternalBrowser, make);
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
-const PROXY_HEADERS = ["x-forwarded-for", "forwarded", "x-real-ip", "cf-connecting-ip"];
+const PROXY_HEADERS = ["x-forwarded-for", "forwarded", "x-real-ip", "cf-connecting-ip", "cf-ray"];
 
 /** Only the pinned extension on this machine may connect: no other origin, no proxied request. */
 export const acceptsExtensionRequest = (input: {
