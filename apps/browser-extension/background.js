@@ -1,3 +1,4 @@
+import { REFUSED, withoutCookies } from "./cdp.js";
 import { Permissions } from "./permissions.js";
 
 const ROUTE = "/api/browser-extension";
@@ -6,33 +7,22 @@ const RECONNECT_ALARM = "reconnect";
 const MAX_RETRY_MS = 30_000;
 // Chrome rejects these for extension clients; downloads stay with the user's browser.
 const ANSWERED_LOCALLY = new Set(["Page.setDownloadBehavior", "Browser.setDownloadBehavior"]);
-// These reach every site's cookies or storage, past the per-site permission.
-const REFUSED = new Set([
-  "Network.getAllCookies",
-  "Network.clearBrowserCookies",
-  "Network.clearBrowserCache",
-  "Network.setCookie",
-  "Network.setCookies",
-  "Network.deleteCookies",
-  "Storage.getCookies",
-  "Storage.setCookies",
-  "Storage.clearCookies",
-  "Storage.clearDataForOrigin",
-  "Storage.clearDataForStorageKey",
-  "Target.createTarget",
-]);
 
 const permissions = new Permissions();
-const controlled = new Set();
+// Tab id -> main frame id, which is the tab's target id.
+const controlled = new Map();
 const emulated = new Set();
 const prompts = new Map();
 const pendingOpens = new Set();
 let socket = null;
+// Proof that whoever owns the port is the paired T3 Code, not a process that took it over.
+let handshake = null;
 let pairCode = null;
 let halted = false;
 let retryDelay = 1000;
 let retryTimer = null;
 let keepAlive = null;
+let connected = false;
 
 const ready = init();
 
@@ -54,10 +44,15 @@ async function connect() {
   if (!port || (!token && !pairCode) || (error && !pairCode) || halted) return publish();
   const ws = new WebSocket(`ws://127.0.0.1:${port}${ROUTE}`);
   socket = ws;
-  await publish("connecting");
+  handshake = pairCode ? null : { token, nonce: randomNonce(), trusted: false };
+  await publish();
   ws.onopen = () => {
     const browser = browserInfo();
-    send(pairCode ? { type: "pair", code: pairCode, browser } : { type: "hello", token, browser });
+    send(
+      handshake
+        ? { type: "hello", nonce: handshake.nonce, browser }
+        : { type: "pair", code: pairCode, browser },
+    );
   };
   ws.onmessage = (event) => handle(JSON.parse(event.data)).catch(console.error);
   ws.onclose = () => {
@@ -66,18 +61,20 @@ async function connect() {
     if (halted) return void publish();
     retryTimer = setTimeout(connect, retryDelay);
     retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS);
-    publish("connecting");
+    publish();
   };
 }
 
 function dropConnection() {
   const ws = socket;
   socket = null;
+  handshake = null;
+  connected = false;
   clearTimeout(retryTimer);
   retryTimer = null;
   clearInterval(keepAlive);
   ws?.close();
-  for (const tabId of controlled) releaseTab(tabId, null);
+  for (const tabId of controlled.keys()) releaseTab(tabId, null);
   for (const key of pendingOpens) {
     for (const item of permissions.forget(key)) item.fail("T3 Code disconnected");
     closePrompts((prompt) => prompt.key === key);
@@ -100,6 +97,9 @@ function browserInfo() {
 }
 
 async function handle(message) {
+  if (message.type === "challenge") return onChallenge(message);
+  if (message.type === "rejected") return onRejected(message.reason);
+  if (handshake && !handshake.trusted) return dropUntrusted();
   switch (message.type) {
     case "paired":
       pairCode = null;
@@ -107,12 +107,11 @@ async function handle(message) {
       return;
     case "ready":
       retryDelay = 1000;
+      connected = true;
       clearInterval(keepAlive);
       // Extension API calls reset the service worker's idle timer while T3 Code is connected.
       keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20_000);
-      return publish("connected");
-    case "rejected":
-      return onRejected(message.reason);
+      return publish();
     case "open":
       return openTab(message);
     case "cdp":
@@ -122,6 +121,43 @@ async function handle(message) {
       if (message.close) await chrome.tabs.remove(message.tabId).catch(() => {});
       return;
   }
+}
+
+async function onChallenge({ nonce, proof }) {
+  const current = handshake;
+  if (!current || current.trusted) return dropUntrusted();
+  const key = await proofKey(current.token);
+  const expected = await sign(key, `server|${current.nonce}|${nonce}`);
+  if (handshake !== current) return;
+  if (expected !== proof) return dropUntrusted();
+  current.trusted = true;
+  send({ type: "prove", proof: await sign(key, `client|${current.nonce}|${nonce}`) });
+}
+
+// Not the paired T3 Code. Close and keep retrying; the real one may come back on this port.
+function dropUntrusted() {
+  socket?.close();
+}
+
+async function proofKey(token) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return crypto.subtle.importKey("raw", digest, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+}
+
+async function sign(key, text) {
+  const bytes = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text));
+  return base64url(new Uint8Array(bytes));
+}
+
+function randomNonce() {
+  return base64url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+function base64url(bytes) {
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
 }
 
 async function onRejected(reason) {
@@ -162,9 +198,15 @@ async function disconnect() {
   await publish();
 }
 
-async function publish(state) {
+async function publish() {
   const { token } = await chrome.storage.local.get("token");
-  const status = state ?? (socket ? "connecting" : token ? "disconnected" : "unpaired");
+  const status = connected
+    ? "connected"
+    : socket || retryTimer
+      ? "connecting"
+      : token
+        ? "disconnected"
+        : "unpaired";
   await chrome.storage.session.set({ status, controlledTabs: controlled.size });
 }
 
@@ -226,7 +268,7 @@ async function addToGroup(tab) {
 }
 
 async function control(tab, url) {
-  controlled.add(tab.id);
+  controlled.set(tab.id, null);
   try {
     await chrome.debugger.attach({ tabId: tab.id }, "1.3");
   } catch (error) {
@@ -237,6 +279,7 @@ async function control(tab, url) {
   }
   await publish();
   const target = (await chrome.debugger.getTargets()).find((t) => t.tabId === tab.id);
+  if (controlled.has(tab.id)) controlled.set(tab.id, target?.id ?? null);
   await prepareBackgroundTab(tab.id);
   // A redirect may have landed before the tab was tracked.
   const current = await chrome.tabs.get(tab.id);
@@ -284,7 +327,9 @@ async function releaseTab(tabId, reason) {
 }
 
 async function stopAll() {
-  await Promise.all([...controlled].map((tabId) => releaseTab(tabId, "The user stopped T3 Code")));
+  await Promise.all(
+    [...controlled.keys()].map((tabId) => releaseTab(tabId, "The user stopped T3 Code")),
+  );
 }
 
 // CDP
@@ -298,7 +343,7 @@ function onCdp(message) {
   };
   if (!controlled.has(tabId)) return item.fail(`Tab ${tabId} is not controlled by T3 Code`);
   if (ANSWERED_LOCALLY.has(method)) return reply({ result: {} });
-  if (REFUSED.has(method) || (method === "Network.getCookies" && params?.urls)) {
+  if (REFUSED.has(method)) {
     return item.fail(`T3 Code doesn't let agents use ${method} in your browser`);
   }
   if (permissions.hold(tabId, item)) return;
@@ -324,6 +369,24 @@ function onNavigated(tabId, url) {
   if (!controlled.has(tabId) || !url) return;
   const verdict = requestSite(tabId, url);
   if (verdict.kind === "block") releaseTab(tabId, verdict.reason);
+}
+
+// After the user takes a site off the always list, its tabs ask again before the next command.
+async function recheckControlledTabs() {
+  for (const tabId of controlled.keys()) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (tab) onNavigated(tabId, tab.pendingUrl || tab.url);
+  }
+}
+
+// The main frame's document request: every redirect hop, before the response or any cookie event.
+function isTopLevelRequest(source, method, params) {
+  return (
+    method === "Network.requestWillBeSent" &&
+    !source.sessionId &&
+    params?.type === "Document" &&
+    params.frameId === controlled.get(source.tabId)
+  );
 }
 
 // Prompts
@@ -387,7 +450,14 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   if (method === "Page.frameNavigated" && !source.sessionId && !params?.frame?.parentId) {
     onNavigated(source.tabId, params.frame.url);
   }
-  const event = { type: "event", tabId: source.tabId, sessionId: source.sessionId, method, params };
+  if (isTopLevelRequest(source, method, params)) onNavigated(source.tabId, params.request.url);
+  const event = {
+    type: "event",
+    tabId: source.tabId,
+    sessionId: source.sessionId,
+    method,
+    params: withoutCookies(method, params),
+  };
   // A page on a site the user has not approved yet stays unseen until they answer.
   const held = { run: () => send(event), fail: () => {} };
   if (!permissions.hold(source.tabId, held)) send(event);
@@ -419,7 +489,9 @@ chrome.windows.onRemoved.addListener((windowId) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.always) permissions.setAlways(changes.always.newValue ?? []);
+  if (area !== "local" || !changes.always) return;
+  permissions.setAlways(changes.always.newValue ?? []);
+  recheckControlledTabs();
 });
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {

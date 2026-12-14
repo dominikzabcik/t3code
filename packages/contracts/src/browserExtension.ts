@@ -39,7 +39,14 @@ export class BrowserExtensionError extends Schema.TaggedError<BrowserExtensionEr
 const TabId = Schema.Int;
 const SessionId = Schema.optional(Schema.String);
 
-/** Sent by the extension over the loopback WebSocket. The first message is `pair` or `hello`. */
+const Nonce = Schema.String.check(Schema.isMaxLength(64));
+const Proof = Schema.String.check(Schema.isMaxLength(64));
+
+/**
+ * Sent by the extension over the loopback WebSocket. The first message is `pair` or `hello`.
+ * After `hello`, the server answers `challenge` and the extension `prove`; each side shows it
+ * holds the pairing token without sending it.
+ */
 export const BrowserExtensionInbound = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("pair"),
@@ -48,9 +55,10 @@ export const BrowserExtensionInbound = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("hello"),
-    token: Schema.String.check(Schema.isMaxLength(128)),
+    nonce: Nonce,
     browser: BrowserExtensionBrowser,
   }),
+  Schema.Struct({ type: Schema.Literal("prove"), proof: Proof }),
   Schema.Struct({
     type: Schema.Literal("opened"),
     requestId: Schema.String,
@@ -90,6 +98,7 @@ export type BrowserExtensionInbound = typeof BrowserExtensionInbound.Type;
 
 /** Sent by the server to the extension. */
 export const BrowserExtensionOutbound = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("challenge"), nonce: Nonce, proof: Proof }),
   Schema.Struct({ type: Schema.Literal("paired"), token: Schema.String }),
   Schema.Struct({ type: Schema.Literal("ready") }),
   Schema.Struct({ type: Schema.Literal("rejected"), reason: Schema.String }),

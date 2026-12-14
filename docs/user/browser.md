@@ -40,5 +40,6 @@ Agents can also work in your everyday Chrome, Dia, Arc, or Brave, where you are 
 
 - The browser must run on the same computer as the T3 Code server. The extension only connects to `127.0.0.1`, so other machines can never reach it.
 - The browser asks before an agent controls each site: **Allow once**, **Always allow**, or **Deny**. Browser pages such as `chrome://` and extensions are never controlled.
+- Agents never see your cookie values. The extension refuses cookie commands and strips cookies from the network data it passes on.
 - Agent tabs open in the background, in a "T3 Code" tab group, and keep your window size.
 - **Unpair** in settings or **Disconnect** in the extension popup forgets the pairing. **Stop all** in the popup ends control of every tab.

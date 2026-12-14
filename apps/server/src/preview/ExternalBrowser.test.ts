@@ -1,4 +1,5 @@
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+// oxlint-disable effecttsgo/node-builtin-import -- the test signs the handshake like the extension does.
+import * as PlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSocketServer from "@effect/platform-node/NodeSocketServer";
 import * as NodeWS from "@effect/platform-node/NodeWS";
@@ -11,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import * as NodeCrypto from "node:crypto";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -18,6 +20,13 @@ import * as ExternalBrowser from "./ExternalBrowser.ts";
 
 const PORT = 3773;
 const dia = { name: "Dia", version: "1.61" };
+const TOKEN_REJECTED = "The pairing token is invalid. Pair again from T3 Code Settings > Browser.";
+
+/** What a holder of `token` signs in the handshake, computed the way the extension does. */
+const proofOf = (token: string, text: string) =>
+  NodeCrypto.createHmac("sha256", NodeCrypto.createHash("sha256").update(token).digest())
+    .update(text)
+    .digest("base64url");
 
 const layer = ExternalBrowser.layer.pipe(
   Layer.provide(ServerSecretStore.layer),
@@ -29,7 +38,7 @@ const layer = ExternalBrowser.layer.pipe(
       }),
     ).pipe(Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-external-" }))),
   ),
-  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  Layer.provide(Layer.mergeAll(NodeServices.layer, PlatformCrypto.layer)),
 );
 
 /** A WebSocket peer that hands its messages out in order. */
@@ -85,12 +94,27 @@ const setup = Effect.gen(function* () {
     expect(yield* peer.next()).toEqual({ type: "ready" });
     return { peer, token: paired.token as string };
   });
-  return { browser, extension, latestState, pair };
+  /** Starts a reconnect; `prove` answers the server's challenge as a holder of `token`. */
+  const hello = (token: string) =>
+    Effect.gen(function* () {
+      const peer = yield* extension();
+      const nonce = NodeCrypto.randomBytes(32).toString("base64url");
+      peer.send({ type: "hello", nonce, browser: dia });
+      const challenge = yield* peer.next();
+      expect(challenge.type).toBe("challenge");
+      return {
+        peer,
+        serverProved: challenge.proof === proofOf(token, `server|${nonce}|${challenge.nonce}`),
+        prove: () =>
+          peer.send({ type: "prove", proof: proofOf(token, `client|${nonce}|${challenge.nonce}`) }),
+      };
+    });
+  return { browser, extension, hello, latestState, pair };
 });
 
 it.effect("pairs with a code once, then reconnects with the token", () =>
   Effect.gen(function* () {
-    const { browser, extension, latestState, pair } = yield* setup;
+    const { browser, hello, latestState, pair } = yield* setup;
     const { code } = yield* browser.createPairingCode;
     expect(code).toMatch(/^3773-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
 
@@ -103,17 +127,17 @@ it.effect("pairs with a code once, then reconnects with the token", () =>
     });
 
     // The token, not the used code, is what lets the browser back in; the newest connection wins.
-    const second = yield* extension();
-    second.send({ type: "hello", token, browser: dia });
-    expect(yield* second.next()).toEqual({ type: "ready" });
+    // The server proves it holds the pairing first, so a process squatting the port learns nothing.
+    const second = yield* hello(token);
+    expect(second.serverProved).toBe(true);
+    second.prove();
+    expect(yield* second.peer.next()).toEqual({ type: "ready" });
     yield* first.closed;
 
-    const stranger = yield* extension();
-    stranger.send({ type: "hello", token: "forged", browser: dia });
-    expect(yield* stranger.next()).toEqual({
-      type: "rejected",
-      reason: "The pairing token is invalid. Pair again from T3 Code Settings > Browser.",
-    });
+    const stranger = yield* hello("forged");
+    expect(stranger.serverProved).toBe(false);
+    stranger.prove();
+    expect(yield* stranger.peer.next()).toEqual({ type: "rejected", reason: TOKEN_REJECTED });
     expect(browser.connectedBrowser()).toEqual(dia);
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
@@ -147,17 +171,22 @@ it.effect("a pairing code stops working after five wrong tries or five minutes",
 
 it.effect("unpairing disconnects the browser and forgets its token", () =>
   Effect.gen(function* () {
-    const { browser, extension, latestState, pair } = yield* setup;
+    const { browser, extension, hello, latestState, pair } = yield* setup;
     const { peer, token } = yield* pair;
+    const reconnecting = yield* hello(token);
 
     yield* browser.unpair;
     expect((yield* peer.next()).type).toBe("rejected");
     yield* peer.closed;
+    // A handshake that read the pairing before Unpair can't finish after it.
+    reconnecting.prove();
+    expect((yield* reconnecting.peer.next()).type).toBe("rejected");
+    expect(browser.connectedBrowser()).toBeNull();
     expect(yield* latestState).toEqual({ paired: null, connected: null });
 
     const again = yield* extension();
-    again.send({ type: "hello", token, browser: dia });
-    expect((yield* again.next()).type).toBe("rejected");
+    again.send({ type: "hello", nonce: "n", browser: dia });
+    expect(yield* again.next()).toEqual({ type: "rejected", reason: TOKEN_REJECTED });
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 

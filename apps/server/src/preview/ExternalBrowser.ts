@@ -36,7 +36,7 @@ const PAIRING_SECRET = "browser-extension-pairing";
 const PAIRING_CODE_TTL_MS = 5 * 60_000;
 const PAIRING_CODE_ATTEMPTS = 5;
 const OPEN_TIMEOUT_MS = 120_000;
-const FIRST_MESSAGE_TIMEOUT = "10 seconds";
+const HANDSHAKE_TIMEOUT = "10 seconds";
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const TOKEN_REJECTED = "The pairing token is invalid. Pair again from T3 Code Settings > Browser.";
 
@@ -54,6 +54,9 @@ const decodeStored = Schema.decodeUnknownOption(StoredPairing);
 const encodeStored = Schema.encodeSync(StoredPairing);
 
 const hash = (value: string) => NodeCrypto.createHash("sha256").update(value).digest();
+/** Keyed by the token's hash, which both sides hold; the token itself never crosses again. */
+const proofOf = (tokenHash: string, text: string) =>
+  NodeCrypto.createHmac("sha256", Buffer.from(tokenHash, "hex")).update(text).digest("base64url");
 const sameSecret = (a: string, b: string) => NodeCrypto.timingSafeEqual(hash(a), hash(b));
 const randomCode = (length: number) =>
   Array.from(NodeCrypto.randomBytes(length), (byte) => CODE_ALPHABET[byte % 32]).join("");
@@ -126,6 +129,8 @@ const make = Effect.gen(function* () {
 
   let code: { secret: string; expiresAt: number; attempts: number } | null = null;
   let current: Connection | null = null;
+  // Bumped whenever the saved pairing changes, so a handshake that read the old one can't finish.
+  let pairingGeneration = 0;
   let requestSequence = 0;
 
   const failSecretStore = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -162,6 +167,7 @@ const make = Effect.gen(function* () {
 
   const unpair = Effect.fn("ExternalBrowser.unpair")(function* () {
     yield* secrets.remove(PAIRING_SECRET).pipe(failSecretStore);
+    pairingGeneration += 1;
     code = null;
     const connection = current;
     if (connection) {
@@ -180,13 +186,11 @@ const make = Effect.gen(function* () {
     message: BrowserExtensionInbound,
   ) {
     if (message.type === "hello") {
+      const generation = pairingGeneration;
       const saved = yield* readStored;
-      if (
-        Option.isNone(saved) ||
-        !sameSecret(hash(message.token).toString("hex"), saved.value.tokenHash)
-      )
-        return { rejected: TOKEN_REJECTED } as const;
-      return { browser: message.browser, token: undefined } as const;
+      if (Option.isNone(saved)) return { rejected: TOKEN_REJECTED } as const;
+      const { tokenHash } = saved.value;
+      return { browser: message.browser, generation, verify: { tokenHash, nonce: message.nonce } };
     }
     if (message.type !== "pair") return { rejected: "Send pair or hello first." } as const;
     const pending = code;
@@ -213,7 +217,8 @@ const make = Effect.gen(function* () {
         ),
       )
       .pipe(failSecretStore);
-    return { browser: message.browser, token, pairedAt } as const;
+    pairingGeneration += 1;
+    return { browser: message.browser, generation: pairingGeneration, token } as const;
   });
 
   const dispatch = (connection: Connection, message: BrowserExtensionInbound) => {
@@ -254,6 +259,7 @@ const make = Effect.gen(function* () {
       }
       case "pair":
       case "hello":
+      case "prove":
         return;
     }
   };
@@ -269,19 +275,34 @@ const make = Effect.gen(function* () {
           chunks.map((chunk) => (typeof chunk === "string" ? chunk : decoder.decode(chunk))),
         ),
       );
-      const first = yield* frames.pipe(
+      const handshakeMessage = frames.pipe(
         Effect.map((chunks) => decodeInbound(chunks[0])),
-        Effect.timeoutOption(FIRST_MESSAGE_TIMEOUT),
+        Effect.timeoutOption(HANDSHAKE_TIMEOUT),
         Effect.map(Option.flatten),
       );
+      const reject = (reason: string) => writer.write(encodeOutbound({ type: "rejected", reason }));
+      const first = yield* handshakeMessage;
       if (Option.isNone(first)) return;
       const result = yield* authenticate(first.value).pipe(
         Effect.catch((error) => Effect.succeed({ rejected: error.message } as const)),
       );
-      if ("rejected" in result) {
-        yield* writer.write(encodeOutbound({ type: "rejected", reason: result.rejected }));
-        return;
+      if ("rejected" in result) return yield* reject(result.rejected);
+      if ("verify" in result) {
+        const { tokenHash, nonce: clientNonce } = result.verify;
+        const nonce = NodeCrypto.randomBytes(32).toString("base64url");
+        const proof = proofOf(tokenHash, `server|${clientNonce}|${nonce}`);
+        yield* writer.write(encodeOutbound({ type: "challenge", nonce, proof }));
+        const answer = yield* handshakeMessage;
+        const expected = proofOf(tokenHash, `client|${clientNonce}|${nonce}`);
+        if (
+          Option.isNone(answer) ||
+          answer.value.type !== "prove" ||
+          !sameSecret(answer.value.proof, expected)
+        )
+          return yield* reject(TOKEN_REJECTED);
       }
+      if (result.generation !== pairingGeneration)
+        return yield* reject("The pairing changed while this browser connected. Try again.");
       const connection: Connection = {
         browser: result.browser,
         send: (message) => void Queue.offerUnsafe(outbound, encodeOutbound(message)),
@@ -297,7 +318,7 @@ const make = Effect.gen(function* () {
         disconnect(previous, "Another browser connected.");
         previous.close();
       }
-      if (result.token) connection.send({ type: "paired", token: result.token });
+      if ("token" in result) connection.send({ type: "paired", token: result.token });
       connection.send({ type: "ready" });
       const saved = yield* readStored;
       yield* SubscriptionRef.set(state, {

@@ -20,11 +20,12 @@ The extension reconnects on its own while T3 Code runs. **Disconnect** in the po
 - When an agent opens or navigates to a site, a window asks: **Allow once** (this tab only), **Always allow**, or **Deny**. Closing the window denies.
 - Agent tabs open in the background, in a "T3 Code" tab group. Chrome shows its "started debugging this browser" bar while a tab is controlled.
 - Browser pages (`chrome://`, `dia://`, extensions, `file://` and similar) are never controlled.
-- The popup lists always-allowed sites, each with **Remove**. **Stop all** ends control of every tab at once; so does canceling the debugging bar.
+- The popup lists always-allowed sites, each with **Remove**. Agent tabs on a removed site ask again before their next step. **Stop all** ends control of every tab at once; so does canceling the debugging bar.
+- Cookie values never leave the browser. Cookie commands are refused, and cookies are stripped from the network data T3 Code sees.
 
 ## Development
 
-No build step. Run the permission tests with:
+No build step. Run the tests with:
 
 ```sh
 vp test run apps/browser-extension
