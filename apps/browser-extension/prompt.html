@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>T3 Code wants to control a site</title>
+    <link rel="stylesheet" href="ui.css" />
+    <style>
+      body {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-height: 100vh;
+        padding: 20px;
+      }
+      #origin {
+        overflow-wrap: anywhere;
+      }
+      .actions {
+        margin-top: auto;
+        justify-content: flex-end;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>T3 Code wants to control <span id="origin"></span></h1>
+    <p class="muted">
+      An agent in T3 Code will read and act on this site in your browser, where you are signed in.
+    </p>
+    <div class="row actions">
+      <button type="button" data-decision="deny" autofocus>Deny</button>
+      <button type="button" data-decision="once">Allow once</button>
+      <button type="button" class="primary" data-decision="always">Always allow</button>
+    </div>
+    <script type="module" src="prompt.js"></script>
+  </body>
+</html>
