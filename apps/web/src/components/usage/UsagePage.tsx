@@ -89,6 +89,7 @@ import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
+import { UsageRoutingSection } from "./UsageRoutingSection";
 import { UsageShareBar } from "./UsageShareBar";
 import {
   breakdownHourLabel,
@@ -912,6 +913,17 @@ function UsageOverview({
           )}
         </section>
       ) : null}
+
+      {shownHourly
+        ? null
+        : selectedEnvironments.map((environment) => (
+            <UsageRoutingSection
+              key={environment.environmentId}
+              environmentId={environment.environmentId}
+              sinceDay={shownWindow.sinceDay}
+              untilDay={shownWindow.untilDay}
+            />
+          ))}
 
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">

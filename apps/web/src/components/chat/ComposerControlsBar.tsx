@@ -4,6 +4,7 @@ import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
+import { ClaudeRouterBadge } from "./ClaudeRouterBadge";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl } from "./ComposerControl";
 import {
@@ -269,6 +270,16 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
+      {routeKind === "server" && selectedProvider === "claudeAgent" ? (
+        <ClaudeRouterBadge
+          environmentId={environmentId}
+          threadRef={routeThreadRef}
+          providerInstanceId={selectedInstanceId}
+          cwd={props.workspaceCwd}
+          selectedModel={selectedModel}
+          models={selectedProviderModels}
+        />
+      ) : null}
 
       <>
         {restingBlockDefs.map((def, index) => {

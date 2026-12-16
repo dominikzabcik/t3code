@@ -2176,6 +2176,12 @@ export function createServerEnvironmentAtoms<R, E>(
       staleTimeMs: 60_000,
       refreshIntervalMs: 5 * 60_000,
     }),
+    claudeRouter: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:claude-router",
+      tag: WS_METHODS.serverGetClaudeRouter,
+      staleTimeMs: 5_000,
+      refreshIntervalMs: 15_000,
+    }),
     processDiagnostics: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:process-diagnostics",
       tag: WS_METHODS.serverGetProcessDiagnostics,
